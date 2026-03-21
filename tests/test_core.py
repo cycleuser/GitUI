@@ -85,10 +85,10 @@ class TestGitRepository:
         assert result.success is True
         commits = result.data
         assert len(commits) >= 1
-        assert commits[0].message == "Initial commit"
+        assert commits[0].message.strip() == "Initial commit"
 
     def test_stash_operations(self, repo: GitRepository) -> None:
-        test_file = repo.path / "modified.txt"
+        test_file = repo.path / "test.txt"
         test_file.write_text("Modified content")
 
         stash_result = repo.stash(message="Test stash")

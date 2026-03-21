@@ -6,16 +6,14 @@ This module provides a web interface for GitUI with:
 - WebSocket support for real-time updates
 """
 
-import json
 import os
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from flask import Flask, jsonify, render_template, request, send_from_directory
+from flask import Flask, render_template, request
 
 from gitui import __version__
 from gitui.api import GitUIAPI, ToolResult
-
 
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("GITUI_SECRET_KEY", "gitui-dev-key")

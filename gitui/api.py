@@ -12,13 +12,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from gitui.core import (
-    BranchInfo,
-    CommitInfo,
-    FileDiff,
     GitRepository,
-    RemoteInfo,
-    StashInfo,
-    StatusInfo,
     ToolResult,
 )
 
@@ -54,6 +48,8 @@ class GitUIAPI:
             ToolResult indicating success or failure.
         """
         try:
+            if self._repo is not None:
+                self._repo.close()
             self._repo = GitRepository(path)
             self._path = Path(path)
             return ToolResult.ok({"path": str(path)})
@@ -66,9 +62,15 @@ class GitUIAPI:
         Returns:
             ToolResult indicating success.
         """
+        if self._repo is not None:
+            self._repo.close()
         self._repo = None
         self._path = None
         return ToolResult.ok({"closed": True})
+
+    def __del__(self) -> None:
+        """Destructor to ensure proper cleanup."""
+        self.close_repository()
 
     def _ensure_repo(self) -> GitRepository:
         """Ensure a repository is open.
@@ -102,8 +104,9 @@ class GitUIAPI:
         except RuntimeError as e:
             return ToolResult.fail(str(e))
 
-    def create_branch(self, name: str, start_point: Optional[str] = None,
-                      checkout: bool = False) -> ToolResult:
+    def create_branch(
+        self, name: str, start_point: Optional[str] = None, checkout: bool = False
+    ) -> ToolResult:
         """Create a new branch.
 
         Args:
@@ -163,8 +166,9 @@ class GitUIAPI:
         except RuntimeError as e:
             return ToolResult.fail(str(e))
 
-    def get_commits(self, branch: Optional[str] = None, limit: int = 100,
-                    skip: int = 0) -> ToolResult:
+    def get_commits(
+        self, branch: Optional[str] = None, limit: int = 100, skip: int = 0
+    ) -> ToolResult:
         """Get commit history.
 
         Args:
@@ -222,8 +226,12 @@ class GitUIAPI:
         except RuntimeError as e:
             return ToolResult.fail(str(e))
 
-    def commit(self, message: str, author: Optional[Tuple[str, str]] = None,
-               allow_empty: bool = False) -> ToolResult:
+    def commit(
+        self,
+        message: str,
+        author: Optional[Tuple[str, str]] = None,
+        allow_empty: bool = False,
+    ) -> ToolResult:
         """Create a commit.
 
         Args:
@@ -337,8 +345,12 @@ class GitUIAPI:
         except RuntimeError as e:
             return ToolResult.fail(str(e))
 
-    def fetch(self, remote: Optional[str] = None, branch: Optional[str] = None,
-              prune: bool = True) -> ToolResult:
+    def fetch(
+        self,
+        remote: Optional[str] = None,
+        branch: Optional[str] = None,
+        prune: bool = True,
+    ) -> ToolResult:
         """Fetch from remote.
 
         Args:
@@ -354,8 +366,12 @@ class GitUIAPI:
         except RuntimeError as e:
             return ToolResult.fail(str(e))
 
-    def pull(self, remote: Optional[str] = None, branch: Optional[str] = None,
-             rebase: bool = False) -> ToolResult:
+    def pull(
+        self,
+        remote: Optional[str] = None,
+        branch: Optional[str] = None,
+        rebase: bool = False,
+    ) -> ToolResult:
         """Pull from remote.
 
         Args:
@@ -371,8 +387,13 @@ class GitUIAPI:
         except RuntimeError as e:
             return ToolResult.fail(str(e))
 
-    def push(self, remote: Optional[str] = None, branch: Optional[str] = None,
-             set_upstream: bool = False, force: bool = False) -> ToolResult:
+    def push(
+        self,
+        remote: Optional[str] = None,
+        branch: Optional[str] = None,
+        set_upstream: bool = False,
+        force: bool = False,
+    ) -> ToolResult:
         """Push to remote.
 
         Args:
@@ -389,8 +410,9 @@ class GitUIAPI:
         except RuntimeError as e:
             return ToolResult.fail(str(e))
 
-    def merge(self, branch: str, no_ff: bool = False,
-              message: Optional[str] = None) -> ToolResult:
+    def merge(
+        self, branch: str, no_ff: bool = False, message: Optional[str] = None
+    ) -> ToolResult:
         """Merge a branch.
 
         Args:
@@ -465,8 +487,9 @@ class GitUIAPI:
         except RuntimeError as e:
             return ToolResult.fail(str(e))
 
-    def stash(self, message: Optional[str] = None,
-              include_untracked: bool = False) -> ToolResult:
+    def stash(
+        self, message: Optional[str] = None, include_untracked: bool = False
+    ) -> ToolResult:
         """Stash changes.
 
         Args:
@@ -534,8 +557,9 @@ class GitUIAPI:
         except RuntimeError as e:
             return ToolResult.fail(str(e))
 
-    def create_tag(self, name: str, message: Optional[str] = None,
-                   commit: Optional[str] = None) -> ToolResult:
+    def create_tag(
+        self, name: str, message: Optional[str] = None, commit: Optional[str] = None
+    ) -> ToolResult:
         """Create a tag.
 
         Args:
@@ -1012,7 +1036,9 @@ OPENAI_TOOLS: List[Dict[str, Any]] = [
 ]
 
 
-def execute_tool_call(api: GitUIAPI, name: str, arguments: Dict[str, Any]) -> ToolResult:
+def execute_tool_call(
+    api: GitUIAPI, name: str, arguments: Dict[str, Any]
+) -> ToolResult:
     """Execute a tool call by name with the given arguments.
 
     This function maps OpenAI function names to API methods,
@@ -1026,6 +1052,7 @@ def execute_tool_call(api: GitUIAPI, name: str, arguments: Dict[str, Any]) -> To
     Returns:
         ToolResult from the operation.
     """
+
     def _req(key: str) -> Any:
         val = arguments.get(key)
         if val is None:

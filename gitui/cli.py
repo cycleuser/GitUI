@@ -11,24 +11,26 @@ Commands follow GitHub Desktop functionality with git operations.
 """
 
 import json
-import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import click
 from rich.console import Console
-from rich.table import Table
 from rich.syntax import Syntax
+from rich.table import Table
 
 from gitui import __version__
 from gitui.api import GitUIAPI, ToolResult
 
-
 console = Console()
 
 
-def output_result(result: ToolResult, json_output: bool = False,
-                  output_file: Optional[str] = None, quiet: bool = False) -> None:
+def output_result(
+    result: ToolResult,
+    json_output: bool = False,
+    output_file: Optional[str] = None,
+    quiet: bool = False,
+) -> None:
     """Format and output a ToolResult.
 
     Args:
@@ -44,7 +46,11 @@ def output_result(result: ToolResult, json_output: bool = False,
         output = json.dumps(result.to_dict(), indent=2, default=str)
     else:
         if result.success:
-            output = json.dumps(result.data, indent=2, default=str) if result.data else "Success"
+            output = (
+                json.dumps(result.data, indent=2, default=str)
+                if result.data
+                else "Success"
+            )
         else:
             output = f"Error: {result.error}"
 
@@ -54,8 +60,9 @@ def output_result(result: ToolResult, json_output: bool = False,
         console.print(output)
 
 
-def print_table(data: List[Dict[str, Any]], columns: List[str],
-                headers: Optional[List[str]] = None) -> None:
+def print_table(
+    data: List[Dict[str, Any]], columns: List[str], headers: Optional[List[str]] = None
+) -> None:
     """Print data as a table.
 
     Args:
@@ -81,11 +88,23 @@ def print_table(data: List[Dict[str, Any]], columns: List[str],
 @click.option("-o", "--output", type=click.Path(), help="Output file path")
 @click.option("--json", "json_output", is_flag=True, help="Output as JSON")
 @click.option("-q", "--quiet", is_flag=True, help="Suppress output")
-@click.option("-C", "--directory", type=click.Path(exists=True),
-              default=".", help="Repository directory")
+@click.option(
+    "-C",
+    "--directory",
+    type=click.Path(exists=True),
+    default=".",
+    help="Repository directory",
+)
 @click.pass_context
-def main(ctx: click.Context, version: bool, verbose: bool, output: Optional[str],
-         json_output: bool, quiet: bool, directory: str) -> None:
+def main(
+    ctx: click.Context,
+    version: bool,
+    verbose: bool,
+    output: Optional[str],
+    json_output: bool,
+    quiet: bool,
+    directory: str,
+) -> None:
     """GitUI - A powerful GUI alternative for GitHub Desktop.
 
     Manage git repositories with a simple CLI, GUI, or Web interface.
@@ -104,6 +123,7 @@ def main(ctx: click.Context, version: bool, verbose: bool, output: Optional[str]
 
     if ctx.invoked_subcommand is None:
         from gitui.gui import main as gui_main
+
         ctx.invoke(gui_main)
 
 
@@ -112,6 +132,7 @@ def main(ctx: click.Context, version: bool, verbose: bool, output: Optional[str]
 def gui(ctx: click.Context) -> None:
     """Launch the graphical user interface."""
     from gitui.gui import run_gui
+
     run_gui(ctx.obj["directory"])
 
 
@@ -123,6 +144,7 @@ def gui(ctx: click.Context) -> None:
 def web(ctx: click.Context, host: str, port: int, debug: bool) -> None:
     """Launch the web interface."""
     from gitui.app import run_server
+
     console.print(f"Starting GitUI web server at http://{host}:{port}")
     run_server(host=host, port=port, debug=debug)
 
@@ -164,7 +186,9 @@ def status(ctx: click.Context) -> None:
     result = api.get_status()
 
     if ctx.obj["json_output"]:
-        output_result(result, ctx.obj["json_output"], ctx.obj["output"], ctx.obj["quiet"])
+        output_result(
+            result, ctx.obj["json_output"], ctx.obj["output"], ctx.obj["quiet"]
+        )
         return
 
     if not result.success:
@@ -194,7 +218,9 @@ def status(ctx: click.Context) -> None:
             console.print(f"  [yellow]?[/yellow]\t{path}")
 
     if data.ahead or data.behind:
-        console.print(f"\nYour branch is ahead by {data.ahead} and behind by {data.behind} commits.")
+        console.print(
+            f"\nYour branch is ahead by {data.ahead} and behind by {data.behind} commits."
+        )
 
 
 @main.command("branch")
@@ -204,8 +230,14 @@ def status(ctx: click.Context) -> None:
 @click.option("-r", "--remote", is_flag=True, help="List remote branches")
 @click.option("-a", "--all", "all_branches", is_flag=True, help="List all branches")
 @click.pass_context
-def branch_cmd(ctx: click.Context, name: Optional[str], create: bool, delete: bool,
-               remote: bool, all_branches: bool) -> None:
+def branch_cmd(
+    ctx: click.Context,
+    name: Optional[str],
+    create: bool,
+    delete: bool,
+    remote: bool,
+    all_branches: bool,
+) -> None:
     """List, create, or delete branches.
 
     Usage: gitui branch [name] [--create | --delete]
@@ -214,12 +246,16 @@ def branch_cmd(ctx: click.Context, name: Optional[str], create: bool, delete: bo
 
     if create and name:
         result = api.create_branch(name)
-        output_result(result, ctx.obj["json_output"], ctx.obj["output"], ctx.obj["quiet"])
+        output_result(
+            result, ctx.obj["json_output"], ctx.obj["output"], ctx.obj["quiet"]
+        )
         return
 
     if delete and name:
         result = api.delete_branch(name)
-        output_result(result, ctx.obj["json_output"], ctx.obj["output"], ctx.obj["quiet"])
+        output_result(
+            result, ctx.obj["json_output"], ctx.obj["output"], ctx.obj["quiet"]
+        )
         return
 
     result = api.get_branches()
@@ -229,7 +265,9 @@ def branch_cmd(ctx: click.Context, name: Optional[str], create: bool, delete: bo
 
     branches = result.data
     if ctx.obj["json_output"]:
-        output_result(result, ctx.obj["json_output"], ctx.obj["output"], ctx.obj["quiet"])
+        output_result(
+            result, ctx.obj["json_output"], ctx.obj["output"], ctx.obj["quiet"]
+        )
         return
 
     table = Table(show_header=True, header_style="bold")
@@ -247,8 +285,12 @@ def branch_cmd(ctx: click.Context, name: Optional[str], create: bool, delete: bo
         status = "* " if b.is_current else "  "
         upstream = b.upstream or "-"
         ahead_behind = f"↑{b.ahead} ↓{b.behind}" if b.ahead or b.behind else "-"
-        table.add_row(status + b.name, "remote" if b.is_remote else "local",
-                      upstream, ahead_behind)
+        table.add_row(
+            status + b.name,
+            "remote" if b.is_remote else "local",
+            upstream,
+            ahead_behind,
+        )
 
     console.print(table)
 
@@ -257,7 +299,9 @@ def branch_cmd(ctx: click.Context, name: Optional[str], create: bool, delete: bo
 @click.argument("branch", required=False)
 @click.option("-b", "--create", "create_branch", help="Create and checkout new branch")
 @click.pass_context
-def checkout(ctx: click.Context, branch: Optional[str], create_branch: Optional[str]) -> None:
+def checkout(
+    ctx: click.Context, branch: Optional[str], create_branch: Optional[str]
+) -> None:
     """Switch branches.
 
     Usage: gitui checkout <branch>
@@ -294,12 +338,16 @@ def log(ctx: click.Context, limit: int, oneline: bool, branch: Optional[str]) ->
         return
 
     if ctx.obj["json_output"]:
-        output_result(result, ctx.obj["json_output"], ctx.obj["output"], ctx.obj["quiet"])
+        output_result(
+            result, ctx.obj["json_output"], ctx.obj["output"], ctx.obj["quiet"]
+        )
         return
 
     for commit in result.data:
         if oneline:
-            console.print(f"[yellow]{commit.short_sha}[/yellow] {commit.message.split(chr(10))[0]}")
+            console.print(
+                f"[yellow]{commit.short_sha}[/yellow] {commit.message.split(chr(10))[0]}"
+            )
         else:
             console.print(f"[yellow]commit {commit.sha}[/yellow]")
             console.print(f"Author: {commit.author} <{commit.author_email}>")
@@ -354,8 +402,9 @@ def commit(ctx: click.Context, message: str, allow_empty: bool) -> None:
 @click.argument("branch", required=False)
 @click.option("--rebase", is_flag=True, help="Rebase instead of merge")
 @click.pass_context
-def pull(ctx: click.Context, remote: Optional[str], branch: Optional[str],
-         rebase: bool) -> None:
+def pull(
+    ctx: click.Context, remote: Optional[str], branch: Optional[str], rebase: bool
+) -> None:
     """Pull from remote.
 
     Usage: gitui pull [remote [branch]]
@@ -371,8 +420,13 @@ def pull(ctx: click.Context, remote: Optional[str], branch: Optional[str],
 @click.option("-u", "--set-upstream", is_flag=True, help="Set upstream")
 @click.option("-f", "--force", is_flag=True, help="Force push")
 @click.pass_context
-def push(ctx: click.Context, remote: Optional[str], branch: Optional[str],
-         set_upstream: bool, force: bool) -> None:
+def push(
+    ctx: click.Context,
+    remote: Optional[str],
+    branch: Optional[str],
+    set_upstream: bool,
+    force: bool,
+) -> None:
     """Push to remote.
 
     Usage: gitui push [remote [branch]]
@@ -440,7 +494,9 @@ def remotes(ctx: click.Context) -> None:
         return
 
     if ctx.obj["json_output"]:
-        output_result(result, ctx.obj["json_output"], ctx.obj["output"], ctx.obj["quiet"])
+        output_result(
+            result, ctx.obj["json_output"], ctx.obj["output"], ctx.obj["quiet"]
+        )
         return
 
     table = Table(show_header=True, header_style="bold")
@@ -522,7 +578,9 @@ def stash_list(ctx: click.Context) -> None:
         return
 
     if ctx.obj["json_output"]:
-        output_result(result, ctx.obj["json_output"], ctx.obj["output"], ctx.obj["quiet"])
+        output_result(
+            result, ctx.obj["json_output"], ctx.obj["output"], ctx.obj["quiet"]
+        )
         return
 
     for s in result.data:
@@ -544,7 +602,9 @@ def tags(ctx: click.Context) -> None:
         return
 
     if ctx.obj["json_output"]:
-        output_result(result, ctx.obj["json_output"], ctx.obj["output"], ctx.obj["quiet"])
+        output_result(
+            result, ctx.obj["json_output"], ctx.obj["output"], ctx.obj["quiet"]
+        )
         return
 
     for t in result.data:
@@ -556,8 +616,9 @@ def tags(ctx: click.Context) -> None:
 @click.option("-m", "--message", help="Tag message (annotated tag)")
 @click.option("-c", "--commit", "commit_ref", help="Commit to tag")
 @click.pass_context
-def tag_create(ctx: click.Context, name: str, message: Optional[str],
-               commit_ref: Optional[str]) -> None:
+def tag_create(
+    ctx: click.Context, name: str, message: Optional[str], commit_ref: Optional[str]
+) -> None:
     """Create a tag.
 
     Usage: gitui tag-create <name> [-m "message"]
@@ -595,14 +656,18 @@ def diff(ctx: click.Context, commit_sha: Optional[str]) -> None:
     else:
         result = api.get_status()
         if result.success and result.data:
-            result = api.get_file_diff(result.data.staged_files[0][0] if result.data.staged_files else "")
+            result = api.get_file_diff(
+                result.data.staged_files[0][0] if result.data.staged_files else ""
+            )
 
     if not result.success:
         console.print(f"[red]Error: {result.error}[/red]")
         return
 
     if ctx.obj["json_output"]:
-        output_result(result, ctx.obj["json_output"], ctx.obj["output"], ctx.obj["quiet"])
+        output_result(
+            result, ctx.obj["json_output"], ctx.obj["output"], ctx.obj["quiet"]
+        )
         return
 
     if isinstance(result.data, list):
@@ -654,11 +719,15 @@ def blame(ctx: click.Context, path: str) -> None:
         return
 
     if ctx.obj["json_output"]:
-        output_result(result, ctx.obj["json_output"], ctx.obj["output"], ctx.obj["quiet"])
+        output_result(
+            result, ctx.obj["json_output"], ctx.obj["output"], ctx.obj["quiet"]
+        )
         return
 
     for entry in result.data:
-        console.print(f"[yellow]{entry['short_sha']}[/yellow] {entry['author']} {entry['date']}")
+        console.print(
+            f"[yellow]{entry['short_sha']}[/yellow] {entry['author']} {entry['date']}"
+        )
 
 
 if __name__ == "__main__":

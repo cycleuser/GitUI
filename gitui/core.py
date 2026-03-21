@@ -11,36 +11,40 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
-from git import Actor, Commit, Diff, GitCommandError, Head, Remote, Repo, TagReference
-from git.objects import Submodule
-from git.refs import Reference
+from git import Actor, Commit, Diff, GitCommandError, Head, Repo, TagReference
+from git.exc import InvalidGitRepositoryError
 from git.types import PathLike
 
 
 class GitUIError(Exception):
     """Base exception for GitUI errors."""
+
     pass
 
 
 class RepositoryNotFoundError(GitUIError):
     """Raised when a git repository cannot be found."""
+
     pass
 
 
 class GitOperationError(GitUIError):
     """Raised when a git operation fails."""
+
     pass
 
 
 class MergeConflictError(GitUIError):
     """Raised when a merge conflict occurs."""
+
     pass
 
 
 class FileStatus(Enum):
     """Git file status types."""
+
     NEW = "new"
     MODIFIED = "modified"
     DELETED = "deleted"
@@ -58,6 +62,7 @@ class ToolResult:
     All API functions return ToolResult to provide consistent
     success/failure handling and metadata.
     """
+
     success: bool
     data: Any = None
     error: Optional[str] = None
@@ -86,6 +91,7 @@ class ToolResult:
 @dataclass
 class FileDiff:
     """Represents a diff for a single file."""
+
     path: str
     old_path: Optional[str]
     status: FileStatus
@@ -107,6 +113,7 @@ class FileDiff:
 @dataclass
 class BranchInfo:
     """Information about a git branch."""
+
     name: str
     is_current: bool
     is_remote: bool
@@ -132,6 +139,7 @@ class BranchInfo:
 @dataclass
 class CommitInfo:
     """Information about a git commit."""
+
     sha: str
     short_sha: str
     message: str
@@ -159,6 +167,7 @@ class CommitInfo:
 @dataclass
 class StashInfo:
     """Information about a git stash."""
+
     index: int
     message: str
     branch: Optional[str]
@@ -176,6 +185,7 @@ class StashInfo:
 @dataclass
 class RemoteInfo:
     """Information about a git remote."""
+
     name: str
     url: str
     fetch_url: str
@@ -193,6 +203,7 @@ class RemoteInfo:
 @dataclass
 class StatusInfo:
     """Complete repository status information."""
+
     branch: str
     is_clean: bool
     is_rebasing: bool
@@ -238,10 +249,38 @@ class GitRepository:
             RepositoryNotFoundError: If path is not a git repository.
         """
         self.path = Path(path)
+        self._repo: Optional[Repo] = None
         try:
             self._repo = Repo(path)
-        except GitCommandError as e:
+        except (GitCommandError, InvalidGitRepositoryError) as e:
             raise RepositoryNotFoundError(f"Not a git repository: {path}") from e
+
+    def close(self) -> None:
+        """Close the repository and release resources."""
+        if self._repo is not None:
+            try:
+                self._repo.close()
+            except Exception:
+                pass
+            self._repo = None
+
+    def __del__(self) -> None:
+        """Destructor to ensure proper cleanup."""
+        self.close()
+
+    def __enter__(self) -> "GitRepository":
+        """Context manager entry."""
+        return self
+
+    def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
+        """Context manager exit."""
+        self.close()
+
+    def _ensure_repo(self) -> Repo:
+        """Ensure repository is open and return it."""
+        if self._repo is None:
+            raise RuntimeError("Repository has been closed")
+        return self._repo
 
     @classmethod
     def clone(cls, url: str, path: PathLike, **kwargs: Any) -> "GitRepository":
@@ -286,7 +325,9 @@ class GitRepository:
         is_clean = not bool(self._repo.is_dirty(untracked_files=True))
 
         git_dir = Path(self._repo.git_dir)
-        is_rebasing = (git_dir / "rebase-merge").exists() or (git_dir / "rebase-apply").exists()
+        is_rebasing = (git_dir / "rebase-merge").exists() or (
+            git_dir / "rebase-apply"
+        ).exists()
         is_merging = (git_dir / "MERGE_HEAD").exists()
         is_bisecting = (git_dir / "BISECT_LOG").exists()
 
@@ -345,7 +386,9 @@ class GitRepository:
             tracking = branch.tracking_branch()
             if tracking:
                 ahead = sum(1 for _ in self._repo.iter_commits(f"{tracking}..{branch}"))
-                behind = sum(1 for _ in self._repo.iter_commits(f"{branch}..{tracking}"))
+                behind = sum(
+                    1 for _ in self._repo.iter_commits(f"{branch}..{tracking}")
+                )
                 return ahead, behind
         except (TypeError, AttributeError, GitCommandError):
             pass
@@ -369,29 +412,36 @@ class GitRepository:
             info = self._create_branch_info(branch, current_branch or "", False)
             branches.append(info)
 
-        for ref in self._repo.remote().refs:
-            name = ref.name
-            info = BranchInfo(
-                name=name,
-                is_current=name == current_branch,
-                is_remote=True,
-                upstream=None,
-                ahead=0,
-                behind=0,
-                last_commit=None,
-                last_commit_message=None,
-            )
-            try:
-                if ref.commit:
-                    info.last_commit = datetime.fromtimestamp(ref.commit.committed_date)
-                    info.last_commit_message = ref.commit.message.split("\n")[0]
-            except (AttributeError, GitCommandError):
-                pass
-            branches.append(info)
+        try:
+            for ref in self._repo.remote().refs:
+                name = ref.name
+                info = BranchInfo(
+                    name=name,
+                    is_current=name == current_branch,
+                    is_remote=True,
+                    upstream=None,
+                    ahead=0,
+                    behind=0,
+                    last_commit=None,
+                    last_commit_message=None,
+                )
+                try:
+                    if ref.commit:
+                        info.last_commit = datetime.fromtimestamp(
+                            ref.commit.committed_date
+                        )
+                        info.last_commit_message = ref.commit.message.split("\n")[0]
+                except (AttributeError, GitCommandError):
+                    pass
+                branches.append(info)
+        except (GitCommandError, ValueError):
+            pass
 
         return ToolResult.ok(branches)
 
-    def _create_branch_info(self, branch: Head, current: str, is_remote: bool) -> BranchInfo:
+    def _create_branch_info(
+        self, branch: Head, current: str, is_remote: bool
+    ) -> BranchInfo:
         """Create BranchInfo from a branch reference."""
         upstream = None
         ahead, behind = 0, 0
@@ -401,7 +451,9 @@ class GitRepository:
             if tracking:
                 upstream = tracking.name
                 ahead = sum(1 for _ in self._repo.iter_commits(f"{tracking}..{branch}"))
-                behind = sum(1 for _ in self._repo.iter_commits(f"{branch}..{tracking}"))
+                behind = sum(
+                    1 for _ in self._repo.iter_commits(f"{branch}..{tracking}")
+                )
         except (AttributeError, GitCommandError):
             pass
 
@@ -425,8 +477,9 @@ class GitRepository:
             last_commit_message=last_commit_message,
         )
 
-    def create_branch(self, name: str, start_point: Optional[str] = None,
-                      checkout: bool = False) -> ToolResult:
+    def create_branch(
+        self, name: str, start_point: Optional[str] = None, checkout: bool = False
+    ) -> ToolResult:
         """Create a new branch.
 
         Args:
@@ -511,8 +564,13 @@ class GitRepository:
         except GitCommandError as e:
             return ToolResult.fail(f"Failed to rename branch: {e}")
 
-    def get_commits(self, branch: Optional[str] = None, limit: int = 100,
-                    skip: int = 0, paths: Optional[List[str]] = None) -> ToolResult:
+    def get_commits(
+        self,
+        branch: Optional[str] = None,
+        limit: int = 100,
+        skip: int = 0,
+        paths: Optional[List[str]] = None,
+    ) -> ToolResult:
         """Get commit history.
 
         Args:
@@ -534,8 +592,9 @@ class GitRepository:
                     ref = "HEAD"
 
             commits: List[CommitInfo] = []
-            for commit in self._repo.iter_commits(ref, max_count=limit, skip=skip,
-                                                   paths=paths):
+            for commit in self._repo.iter_commits(
+                ref, max_count=limit, skip=skip, paths=paths
+            ):
                 info = self._create_commit_info(commit)
                 commits.append(info)
 
@@ -652,8 +711,12 @@ class GitRepository:
         except GitCommandError as e:
             return ToolResult.fail(f"Failed to unstage files: {e}")
 
-    def commit(self, message: str, author: Optional[Tuple[str, str]] = None,
-               allow_empty: bool = False) -> ToolResult:
+    def commit(
+        self,
+        message: str,
+        author: Optional[Tuple[str, str]] = None,
+        allow_empty: bool = False,
+    ) -> ToolResult:
         """Create a commit with staged changes.
 
         Args:
@@ -670,16 +733,19 @@ class GitRepository:
 
             if author:
                 actor = Actor(author[0], author[1])
-                commit_obj = self._repo.index.commit(message, author=actor,
-                                                     committer=actor)
+                commit_obj = self._repo.index.commit(
+                    message, author=actor, committer=actor
+                )
             else:
                 commit_obj = self._repo.index.commit(message)
 
-            return ToolResult.ok({
-                "sha": commit_obj.hexsha,
-                "short_sha": commit_obj.hexsha[:7],
-                "message": message,
-            })
+            return ToolResult.ok(
+                {
+                    "sha": commit_obj.hexsha,
+                    "short_sha": commit_obj.hexsha[:7],
+                    "message": message,
+                }
+            )
         except GitCommandError as e:
             return ToolResult.fail(f"Failed to commit: {e}")
 
@@ -693,8 +759,9 @@ class GitRepository:
             ToolResult containing the amended commit SHA.
         """
         try:
-            self._repo.git.commit("--amend", "--no-edit" if message is None else "-m",
-                                   message or "")
+            self._repo.git.commit(
+                "--amend", "--no-edit" if message is None else "-m", message or ""
+            )
             return ToolResult.ok({"amended": True})
         except GitCommandError as e:
             return ToolResult.fail(f"Failed to amend commit: {e}")
@@ -770,7 +837,9 @@ class GitRepository:
             info = RemoteInfo(
                 name=remote.name,
                 url=remote.url,
-                fetch_url=" ".join(remote.urls) if hasattr(remote, "urls") else remote.url,
+                fetch_url=" ".join(remote.urls)
+                if hasattr(remote, "urls")
+                else remote.url,
                 push_url=remote.url,
             )
             remotes.append(info)
@@ -807,8 +876,12 @@ class GitRepository:
         except GitCommandError as e:
             return ToolResult.fail(f"Failed to remove remote: {e}")
 
-    def fetch(self, remote: Optional[str] = None, branch: Optional[str] = None,
-              prune: bool = True) -> ToolResult:
+    def fetch(
+        self,
+        remote: Optional[str] = None,
+        branch: Optional[str] = None,
+        prune: bool = True,
+    ) -> ToolResult:
         """Fetch from remote.
 
         Args:
@@ -834,8 +907,12 @@ class GitRepository:
         except GitCommandError as e:
             return ToolResult.fail(f"Failed to fetch: {e}")
 
-    def pull(self, remote: Optional[str] = None, branch: Optional[str] = None,
-             rebase: bool = False) -> ToolResult:
+    def pull(
+        self,
+        remote: Optional[str] = None,
+        branch: Optional[str] = None,
+        rebase: bool = False,
+    ) -> ToolResult:
         """Pull from remote.
 
         Args:
@@ -862,8 +939,13 @@ class GitRepository:
                 return ToolResult.fail(f"Merge conflict during pull: {e}")
             return ToolResult.fail(f"Failed to pull: {e}")
 
-    def push(self, remote: Optional[str] = None, branch: Optional[str] = None,
-             set_upstream: bool = False, force: bool = False) -> ToolResult:
+    def push(
+        self,
+        remote: Optional[str] = None,
+        branch: Optional[str] = None,
+        set_upstream: bool = False,
+        force: bool = False,
+    ) -> ToolResult:
         """Push to remote.
 
         Args:
@@ -891,8 +973,9 @@ class GitRepository:
         except GitCommandError as e:
             return ToolResult.fail(f"Failed to push: {e}")
 
-    def merge(self, branch: str, no_ff: bool = False,
-              message: Optional[str] = None) -> ToolResult:
+    def merge(
+        self, branch: str, no_ff: bool = False, message: Optional[str] = None
+    ) -> ToolResult:
         """Merge a branch into the current branch.
 
         Args:
@@ -991,17 +1074,21 @@ class GitRepository:
                     index = int(parts[0].replace("stash@{", "").replace("}", ""))
                     message = parts[2].strip() if len(parts) > 2 else ""
                     branch = parts[1].strip() if len(parts) > 1 else None
-                    stashes.append(StashInfo(
-                        index=index,
-                        message=message,
-                        branch=branch,
-                        commit_sha="",
-                    ))
+                    stashes.append(
+                        StashInfo(
+                            index=index,
+                            message=message,
+                            branch=branch,
+                            commit_sha="",
+                        )
+                    )
         except GitCommandError:
             pass
         return ToolResult.ok(stashes)
 
-    def stash(self, message: Optional[str] = None, include_untracked: bool = False) -> ToolResult:
+    def stash(
+        self, message: Optional[str] = None, include_untracked: bool = False
+    ) -> ToolResult:
         """Stash current changes.
 
         Args:
@@ -1012,13 +1099,13 @@ class GitRepository:
             ToolResult indicating success or failure.
         """
         try:
-            kwargs: Dict[str, Any] = {}
+            args = ["push"]
             if message:
-                kwargs["m"] = message
+                args.extend(["-m", message])
             if include_untracked:
-                kwargs["include_untracked"] = True
+                args.append("--include-untracked")
 
-            self._repo.git.stash("push", **kwargs)
+            self._repo.git.stash(*args)
             return ToolResult.ok({"stashed": True})
         except GitCommandError as e:
             return ToolResult.fail(f"Failed to stash: {e}")
@@ -1100,8 +1187,9 @@ class GitRepository:
             tags.append(tag_info)
         return ToolResult.ok(tags)
 
-    def create_tag(self, name: str, message: Optional[str] = None,
-                   commit: Optional[str] = None) -> ToolResult:
+    def create_tag(
+        self, name: str, message: Optional[str] = None, commit: Optional[str] = None
+    ) -> ToolResult:
         """Create a new tag.
 
         Args:
@@ -1190,12 +1278,16 @@ class GitRepository:
         try:
             blame_data = []
             for commit, lines in self._repo.blame("HEAD", path):
-                blame_data.append({
-                    "commit": commit.hexsha,
-                    "author": commit.author.name,
-                    "date": datetime.fromtimestamp(commit.committed_date).isoformat(),
-                    "lines": lines,
-                })
+                blame_data.append(
+                    {
+                        "commit": commit.hexsha,
+                        "author": commit.author.name,
+                        "date": datetime.fromtimestamp(
+                            commit.committed_date
+                        ).isoformat(),
+                        "lines": lines,
+                    }
+                )
             return ToolResult.ok(blame_data)
         except GitCommandError as e:
             return ToolResult.fail(f"Failed to get blame: {e}")
