@@ -1,0 +1,106 @@
+{
+  "description": "Sample input data for GitUI testing and demonstration",
+  "version": "1.0",
+  "repository": {
+    "name": "example-project",
+    "description": "An example project to demonstrate GitUI features",
+    "default_branch": "main"
+  },
+  "branches": [
+    {
+      "name": "main",
+      "description": "Main development branch"
+    },
+    {
+      "name": "develop",
+      "description": "Development branch for new features"
+    },
+    {
+      "name": "feature/user-auth",
+      "description": "Feature branch for user authentication"
+    },
+    {
+      "name": "hotfix/security-patch",
+      "description": "Hotfix for security vulnerability"
+    }
+  ],
+  "remotes": [
+    {
+      "name": "origin",
+      "url": "https://github.com/user/example-project.git"
+    },
+    {
+      "name": "upstream",
+      "url": "https://github.com/opensource/example-project.git"
+    }
+  ],
+  "sample_files": [
+    {
+      "path": "README.md",
+      "content": "# Example Project\n\nThis is an example project for GitUI demonstration.\n",
+      "status": "committed"
+    },
+    {
+      "path": "src/main.py",
+      "content": "#!/usr/bin/env python3\n\"\"\"Main entry point.\"\"\"\n\ndef main():\n    print('Hello, GitUI!')\n\nif __name__ == '__main__':\n    main()\n",
+      "status": "committed"
+    },
+    {
+      "path": "src/utils.py",
+      "content": "\"\"\"Utility functions.\"\"\"\n\ndef format_message(msg: str) -> str:\n    return f'[GitUI] {msg}'\n",
+      "status": "modified"
+    },
+    {
+      "path": "tests/test_main.py",
+      "content": "\"\"\"Tests for main module.\"\"\"\n\ndef test_main():\n    assert True\n",
+      "status": "new"
+    },
+    {
+      "path": "config.json",
+      "content": "{\n  \"debug\": true,\n  \"port\": 8080\n}\n",
+      "status": "untracked"
+    }
+  ],
+  "test_cases": [
+    {
+      "id": "TC001",
+      "name": "Branch Creation",
+      "description": "Test creating a new branch",
+      "input": {
+        "action": "create_branch",
+        "name": "test-branch",
+        "checkout": true
+      },
+      "expected": {
+        "success": true,
+        "branch_exists": true
+      }
+    },
+    {
+      "id": "TC002",
+      "name": "Commit Creation",
+      "description": "Test creating a commit with staged changes",
+      "input": {
+        "action": "commit",
+        "message": "Test commit message"
+      },
+      "expected": {
+        "success": true,
+        "has_commit": true
+      }
+    },
+    {
+      "id": "TC003",
+      "name": "Stash Operations",
+      "description": "Test stashing and popping changes",
+      "input": {
+        "action": "stash",
+        "message": "Test stash"
+      },
+      "expected": {
+        "success": true,
+        "stash_count": 1
+      }
+    }
+  ]
+}

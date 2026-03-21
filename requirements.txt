@@ -1,0 +1,15 @@
+PySide6>=6.5.0
+flask>=2.3.0
+gitpython>=3.1.0
+click>=8.1.0
+rich>=13.0.0
+pyqtgraph>=0.13.0
+watchdog>=3.0.0
+python-dateutil>=2.8.0
+
+pytest>=7.4.0
+pytest-cov>=4.1.0
+pytest-qt>=4.2.0
+ruff>=0.1.0
+mypy>=1.5.0
+types-python-dateutil>=2.8.0
